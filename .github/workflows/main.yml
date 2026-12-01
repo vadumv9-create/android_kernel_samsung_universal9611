@@ -16,13 +16,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git gnupg gperf libncurses5-dev libssl-dev libxml2-utils lzop rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3 cpio wget zstd unzip
 
+      - name: Download Neutron Clang 18
+        run: |
+          BASE="https://github.com"
+          mkdir -p $GITHUB_WORKSPACE/Neutron_Clang_18
+          cd $GITHUB_WORKSPACE/Neutron_Clang_18
+          curl -fSsL "$BASE/Neutron-Toolchains/clang-build-catalogue/releases/download/05012024/neutron-clang-05012024.tar.zst" | tar --zstd -xvf -
+
       - name: Build kernel
         run: |
-          chmod +x build.sh
-          bash build.sh
+          export PATH="$GITHUB_WORKSPACE/Neutron_Clang_18/bin:$PATH"
+          mkdir -p out
+          if [ -f "arch/arm64/configs/nethunter_defconfig_a51" ]; then
+            DEFCONFIG="nethunter_defconfig_a51"
+          else
+            DEFCONFIG="exynos9611-a51_defconfig"
+          fi
+          echo "Using defconfig: $DEFCONFIG"
+          make O=out ARCH=arm64 $DEFCONFIG
+          make -j$(nproc --all) O=out ARCH=arm64 CC=clang LD=ld.lld AS=llvm-as AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LLVM=1 LLVM_IAS=1 Image
+
+      - name: Pack AnyKernel3 ZIP
+        run: |
+          BASE="https://github.com"
+          mkdir -p AnyKernel3
+          cd AnyKernel3
+          curl -fSsL -o Samsung-A51-nethunter.zip "$BASE/akabul0us/android_kernel_samsung_universal9611/releases/download/Nethunter-Samsung-A51-1.0.0/Samsung-A51-nethunter-20250730-1119.zip"
+          unzip Samsung-A51-nethunter.zip
+          cp $GITHUB_WORKSPACE/out/arch/arm64/boot/Image .
+          zip -f0 Samsung-A51-nethunter.zip Image
+          mv Samsung-A51-nethunter.zip $GITHUB_WORKSPACE/out/Samsung-A51-TouchFix-$(date '+%Y%m%d-%H%M').zip
 
       - name: Upload Kernel ZIP
         uses: actions/upload-artifact@v4
         with:
           name: Samsung-A51-TouchFix-Kernel
-          path: out/Samsung-A51-nethunter-*.zip
+          path: out/Samsung-A51-TouchFix-*.zip
