@@ -5,7 +5,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
@@ -16,7 +16,10 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git gnupg gperf libncurses5-dev libssl-dev libxml2 libxml2-utils lzop rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3 cpio wget zstd unzip
+          sudo apt-get install -y bc bison build-essential ccache curl flex git gnupg gperf libncurses5-dev libssl-dev libxml2-dev libxml2-utils lzop rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3 cpio wget zstd unzip
+          if [ ! -f /usr/lib/x86_64-linux-gnu/libxml2.so.2 ]; then
+            sudo ln -s $(find /usr/lib/x86_64-linux-gnu/ -name "libxml2.so.*" | head -n 1) /usr/lib/x86_64-linux-gnu/libxml2.so.2
+          fi
 
       - name: Download Neutron Clang 18
         run: |
