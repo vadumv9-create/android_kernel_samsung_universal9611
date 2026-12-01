@@ -98,7 +98,7 @@ out:
 		if (!enable)
 			usleep_range(10 * 1000, 11 * 1000);
 		else
-			msleep(90);
+			msleep(150);
 	}
 
 	first_flag = false;
@@ -872,6 +872,10 @@ int mms_vbus_notification(struct notifier_block *nb,
 		return 0;
 	}
 
+	/*
+	 * Charger notification is best-effort. A NAK from an aftermarket
+	 * controller must not propagate an error or trigger recovery.
+	 */
 	mms_charger_attached(info, info->ta_stsatus);
 	return 0;
 }

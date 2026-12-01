@@ -102,6 +102,7 @@ static struct delayed_work *p_ghost_check;
 #define TO_LOWPOWER_MODE		1
 
 #define TOUCH_RESET_DWORK_TIME		10
+#define MMS_RESET_MAX_RETRY		3
 
 //Features
 #define MMS_USE_NAP_MODE		0
@@ -341,6 +342,7 @@ struct mms_ts_info {
 
 	struct mms_ts_coordinate coord[MAX_FINGER_NUM];
 	volatile bool reset_is_on_going;
+	u8 reset_retry_count;
 	struct delayed_work reset_work;
 
 	int irq;

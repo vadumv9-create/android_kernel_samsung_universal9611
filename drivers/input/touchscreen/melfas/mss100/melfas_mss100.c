@@ -11,6 +11,21 @@
 struct wake_lock mms_wake_lock;
 #endif
 
+/*
+ * Some aftermarket replacement panels ship with a controller that does not
+ * come back reliably from a warm reset. Always give it a clean power cycle
+ * and enough time to boot before issuing I2C transfers.
+ */
+static void mms_force_power_cycle(struct mms_ts_info *info)
+{
+	input_info(true, &info->client->dev, "%s: force power-cycle\n", __func__);
+
+	mms_power_control(info, 0);
+	msleep(50);
+	mms_power_control(info, 1);
+	msleep(150);
+}
+
 #ifdef CONFIG_TRUSTONIC_TRUSTED_UI
 #include <linux/t-base-tui.h>
 #endif
@@ -62,13 +77,24 @@ void mms_reset_work(struct work_struct *work)
 	mms_disable(info);
 	ret = mms_enable(info);
 	if (ret) {
-		input_err(true, &info->client->dev, "%s: failed to reset\n", __func__);
 		info->reset_is_on_going = false;
-		cancel_delayed_work(&info->reset_work);
-		schedule_delayed_work(&info->reset_work, msecs_to_jiffies(TOUCH_RESET_DWORK_TIME));
 		mutex_unlock(&info->modechange);
+
+		if (++info->reset_retry_count >= MMS_RESET_MAX_RETRY) {
+			input_err(true, &info->client->dev,
+				"%s: failed to reset, retry limit reached (%u), stop retrying\n",
+				__func__, info->reset_retry_count);
+			info->reset_retry_count = 0;
+			return;
+		}
+
+		input_err(true, &info->client->dev,
+			"%s: failed to reset, retry %u/%u\n",
+			__func__, info->reset_retry_count, MMS_RESET_MAX_RETRY);
+		schedule_delayed_work(&info->reset_work, msecs_to_jiffies(TOUCH_RESET_DWORK_TIME));
 		return;
 	}
+	info->reset_retry_count = 0;
 
 	if (info->input_dev->disabled) {
 		if (info->prox_power_off) {
@@ -78,21 +104,11 @@ void mms_reset_work(struct work_struct *work)
 			input_sync(info->input_dev);
 		}
 
-		if (info->lowpower_mode || ((info->ed_enable || info->pocket_enable) && info->dtdata->support_protos) ||
-			info->fod_lp_mode) {
-			ret = mms_lowpower_mode(info, TO_LOWPOWER_MODE);
-			if (ret < 0) {
-				input_err(true, &info->client->dev, "%s: failed to reset\n", __func__);
-				info->reset_is_on_going = false;
-				cancel_delayed_work(&info->reset_work);
-				schedule_delayed_work(&info->reset_work, msecs_to_jiffies(TOUCH_RESET_DWORK_TIME));
-				mutex_unlock(&info->modechange);
-				return;
-			}
-			mms_set_aod_rect(info);
-		} else {
-			mms_disable(info);
-		}
+		/*
+		 * LPM/AOD is unreliable on aftermarket controllers. Keep the
+		 * controller powered off instead of issuing LPM/AOD commands.
+		 */
+		mms_disable(info);
 
 		info->noise_mode = 0;
 		info->wet_mode = 0;
@@ -305,28 +321,25 @@ int mms_reinit(struct mms_ts_info *info)
 
 	if (info->disable_esd == true) {
 		ret = mms_disable_esd_alert(info);
-		if (ret) {
-			input_err(true, &info->client->dev, "%s: failed to disable_esd_alert\n", __func__);
-			return -EINVAL;
-		}
+		if (ret)
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to disable_esd_alert (non-fatal)\n", __func__);
 	}
 
 #ifdef CONFIG_VBUS_NOTIFIER
 	if (info->ta_stsatus) {
 		ret = mms_charger_attached(info, true);
-		if (ret) {
-			input_err(true, &info->client->dev, "%s: failed to mms_charger_attached\n", __func__);
-			return -EINVAL;
-		}
+		if (ret)
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to mms_charger_attached (non-fatal)\n", __func__);
 	}
 #endif
 #ifdef COVER_MODE
 	if (info->cover_mode) {
 		ret = set_cover_type(info);
-		if (ret < 0) {
-			input_err(true, &info->client->dev, "%s: failed to set cover_mode\n", __func__);
-			return -EINVAL;
-		}
+		if (ret < 0)
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to set cover_mode (non-fatal)\n", __func__);
 	}
 #endif
 
@@ -334,14 +347,13 @@ int mms_reinit(struct mms_ts_info *info)
 		wbuf[0] = MIP_R0_CTRL;
 		wbuf[1] = MIP_R1_CTRL_PROXIMITY;
 		wbuf[2] = 1;
-	
+
 		input_info(true, &info->client->dev, "%s: set ed_enable\n", __func__);
 
 		ret = mms_i2c_write(info, wbuf, 3);
-		if (ret) {
-			input_err(true, &info->client->dev, "%s: failed to set ed_enable\n", __func__);
-			return -EINVAL;
-		}
+		if (ret)
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to set ed_enable (non-fatal)\n", __func__);
 	}
 
 	if (info->pocket_enable) {
@@ -350,10 +362,9 @@ int mms_reinit(struct mms_ts_info *info)
 		wbuf[2] = 1;
 
 		ret = mms_i2c_write(info, wbuf, 3);
-		if (ret) {
-			input_err(true, &info->client->dev, "%s: failed to set pocket mode enable\n", __func__);
-			return -EINVAL;
-		}
+		if (ret)
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to set pocket mode enable (non-fatal)\n", __func__);
 	}
 
 #ifdef GLOVE_MODE
@@ -361,14 +372,13 @@ int mms_reinit(struct mms_ts_info *info)
 		wbuf[0] = MIP_R0_CTRL;
 		wbuf[1] = MIP_R1_CTRL_GLOVE_MODE;
 		wbuf[2] = 1;
-	
+
 		input_info(true, &info->client->dev, "%s: set glove mode/n", __func__);
 
 		ret = mms_i2c_write(info, wbuf, 3);
-		if (ret) {
-			input_err(true, &info->client->dev, "%s: failed to set glove mode\n", __func__);
-			return -EINVAL;
-		}
+		if (ret)
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to set glove mode (non-fatal)\n", __func__);
 	}
 #endif
 
@@ -376,14 +386,13 @@ int mms_reinit(struct mms_ts_info *info)
 	set_grip_data_to_ic(info, mode);
 
 	ret = mms_set_fod_rect(info);
-	if (ret < 0) {
-		input_info(true, &info->client->dev, "%s: failed/n", __func__);
-		return -EINVAL;
-	}
+	if (ret < 0)
+		input_err(true, &info->client->dev,
+			"%s: warning: failed to set fod rect (non-fatal)\n", __func__);
 
 	input_info(true, &info->client->dev, "%s: done reinit\n", __func__);
 
-	return ret;
+	return 0;
 }
 
 /**
@@ -404,7 +413,7 @@ int mms_enable(struct mms_ts_info *info)
 	mutex_lock(&info->lock);
 
 	if (!info->init)
-		mms_power_control(info, 1);
+		mms_force_power_cycle(info);
 
 	info->enabled = true;
 	info->ic_status = PWR_ON;
@@ -413,7 +422,10 @@ int mms_enable(struct mms_ts_info *info)
 
 	ret = mms_reinit(info);
 	if (ret < 0)
-		input_info(true, &info->client->dev, "%s: failed\n", __func__);
+		input_err(true, &info->client->dev,
+			"%s: warning: reinit failed (non-fatal)\n", __func__);
+
+	info->reset_retry_count = 0;
 
 	mutex_unlock(&info->lock);
 
@@ -495,14 +507,12 @@ static int mms_input_open(struct input_dev *dev)
  	}
 
 	if (info->ic_status == LP_MODE) {
-		mms_lowpower_mode(info, TO_TOUCH_MODE);
-#ifdef CONFIG_VBUS_NOTIFIER
-		if (info->ta_stsatus)
-			mms_charger_attached(info, true);
-#endif
-	} else {
-		mms_enable(info);
+		input_info(true, &info->client->dev,
+			"%s: LPM disabled, forcing clean power-cycle\n", __func__);
+		mms_disable(info);
 	}
+
+	mms_enable(info);
 	mutex_unlock(&info->modechange);
 
 	cancel_delayed_work(&info->work_print_info);
@@ -554,10 +564,14 @@ static void mms_input_close(struct input_dev *dev)
 	}
 
 	if (info->lowpower_mode || ((info->ed_enable || info->pocket_enable) && info->dtdata->support_protos) ||
-		info->fod_lp_mode)
-		mms_lowpower_mode(info, TO_LOWPOWER_MODE);
-	else
-		mms_disable(info);
+		info->fod_lp_mode) {
+		input_info(true, &info->client->dev,
+			"%s: LPM disabled for aftermarket controller, powering off\n", __func__);
+		info->lowpower_mode = false;
+		info->lowpower_flag = 0;
+	}
+
+	mms_disable(info);
 
 	info->noise_mode = 0;
 	info->wet_mode = 0;
@@ -889,7 +903,6 @@ static int mms_alert_handler_mode_state(struct mms_ts_info *info, u8 data)
 int mms_charger_attached(struct mms_ts_info *info, bool status)
 {
 	u8 wbuf[4];
-	int ret = 0;
 
 	input_info(true, &info->client->dev, "%s [START] %s\n", __func__, status ? "connected" : "disconnected");
 
@@ -898,16 +911,21 @@ int mms_charger_attached(struct mms_ts_info *info, bool status)
 	wbuf[2] = status;
 
 	if ((status == 0) || (status == 1)) {
-		ret = mms_i2c_write(info, wbuf, 3);
-		if (ret)
-			input_err(true, &info->client->dev, "%s [ERROR] mms_i2c_write\n", __func__);
+		/*
+		 * Charger status is a non-critical hint. The aftermarket
+		 * controller may NAK this write, but that must not abort
+		 * mms_reinit() or trigger the reset work.
+		 */
+		if (mms_i2c_write(info, wbuf, 3))
+			input_err(true, &info->client->dev,
+				"%s: warning: mms_i2c_write failed (non-fatal)\n", __func__);
 		else
 			input_info(true, &info->client->dev, "%s - value[%d]\n", __func__, wbuf[2]);
 	} else {
 		input_err(true, &info->client->dev, "%s [ERROR] Unknown value[%d]\n", __func__, status);
 	}
 	input_dbg(true, &info->client->dev, "%s [DONE]\n", __func__);
-	return ret;
+	return 0;
 }
 #endif
 
@@ -1866,6 +1884,18 @@ static int mms_suspend(struct device *dev)
 
 	reinit_completion(&info->resume_done);
 
+	/*
+	 * LPM/AOD is not reliable on aftermarket replacement controllers.
+	 * Never issue LPM/AOD commands from the suspend path.
+	 */
+	info->lowpower_mode = false;
+	info->lowpower_flag = 0;
+
+	mutex_lock(&info->modechange);
+	if (info->enabled && info->ic_status == LP_MODE)
+		mms_disable(info);
+	mutex_unlock(&info->modechange);
+
 	return 0;
 }
 
@@ -1873,7 +1903,20 @@ static int mms_resume(struct device *dev)
 {
 	struct mms_ts_info *info = dev_get_drvdata(dev);
 
+	info->reset_retry_count = 0;
 	complete_all(&info->resume_done);
+
+	/*
+	 * Force a clean power-cycle + reinit on resume. mms_disable() powers
+	 * the controller off and mms_enable() performs
+	 * power-off -> msleep(50) -> power-on -> msleep(150) before I2C.
+	 */
+	if (!info->init && info->enabled && !info->reset_is_on_going) {
+		mutex_lock(&info->modechange);
+		mms_disable(info);
+		mms_enable(info);
+		mutex_unlock(&info->modechange);
+	}
 
 	return 0;
 }

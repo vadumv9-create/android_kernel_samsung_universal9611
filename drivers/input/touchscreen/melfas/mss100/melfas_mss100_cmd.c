@@ -1720,7 +1720,9 @@ void set_grip_data_to_ic(struct mms_ts_info *info, u8 flag)
 			data[4] = info->grip_edgehandler_end_y & 0xFF;
 			data[5] = (((info->grip_edgehandler_end_y >> 8)  & 0xF) << 4) | ((info->grip_edgehandler_start_y >> 8) & 0xF);
 		}
-		mms_i2c_write(info, data, 6);
+		if (mms_i2c_write(info, data, 6))
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to set edge handler (non-fatal)\n", __func__);
 		input_info(true, &info->client->dev, "%s: 0x%02X %02X,%02X,%02X,%02X\n",
 				__func__, MIP_R1_SEC_EDGE_HANDLER, data[2], data[3], data[4], data[5]);
 	}
@@ -1730,7 +1732,9 @@ void set_grip_data_to_ic(struct mms_ts_info *info, u8 flag)
 		data[1] = MIP_R1_SEC_EDGE_AREA;
 		data[2] = info->grip_edge_range  & 0xFF;
 		data[3] = (info->grip_edge_range >> 8) & 0xFF;
-		mms_i2c_write(info, data, 4);
+		if (mms_i2c_write(info, data, 4))
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to set edge zone (non-fatal)\n", __func__);
 		input_info(true, &info->client->dev, "%s: 0x%02X %02X,%02X\n",
 				__func__, MIP_R1_SEC_EDGE_AREA, data[2], data[3]);
 	}
@@ -1745,7 +1749,9 @@ void set_grip_data_to_ic(struct mms_ts_info *info, u8 flag)
 		data[6] = info->grip_deadzone_dn_x & 0xFF;
 		data[7] = (info->grip_deadzone_dn_x >> 8 & 0xFF);
 
-		mms_i2c_write(info, data, 8);
+		if (mms_i2c_write(info, data, 8))
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to set dead zone (non-fatal)\n", __func__);
 		input_info(true, &info->client->dev, "%s: 0x%02X %02X,%02X,%02X,%02X,%02X,%02X\n",
 				__func__, MIP_R1_SEC_DEAD_ZONE, data[2], data[3], data[4], data[5],
 				data[6],data[7],data[8]);
@@ -1753,7 +1759,9 @@ void set_grip_data_to_ic(struct mms_ts_info *info, u8 flag)
 		data[1] = MIP_R1_SEC_DEAD_ZONE_ENABLE;
 		data[2] = 0x1;
 
-		mms_i2c_write(info, data, 3);
+		if (mms_i2c_write(info, data, 3))
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to enable dead zone (non-fatal)\n", __func__);
 		input_info(true, &info->client->dev, "%s: 0x%02X %02X,%02X\n",
 				__func__, MIP_R1_SEC_DEAD_ZONE_ENABLE, data[1], data[2]);
 	}
@@ -1778,7 +1786,9 @@ void set_grip_data_to_ic(struct mms_ts_info *info, u8 flag)
 		data[16] = (info->grip_landscape_bottom_gripzone >> 8) & 0xFF;
 		
 
-		mms_i2c_write(info, data, 17);
+		if (mms_i2c_write(info, data, 17))
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to set landscape mode (non-fatal)\n", __func__);
 		input_info(true, &info->client->dev, "%s: 0x%02X %02X,%02X,%02X,%02X, %02X,%02X,%02X,%02X,%02X,%02X,%02X"
 			"%02X,%02X,%02X,%02X \n",
 				__func__, MIP_R1_SEC_LANDSCAPE_MODE, data[2], data[3], data[4],
@@ -1792,7 +1802,9 @@ void set_grip_data_to_ic(struct mms_ts_info *info, u8 flag)
 		data[2] = info->grip_landscape_mode;
 		data[3] = 0x0;
 		data[4] = 0x0;
-		mms_i2c_write(info, data, 5);
+		if (mms_i2c_write(info, data, 5))
+			input_err(true, &info->client->dev,
+				"%s: warning: failed to clear landscape mode (non-fatal)\n", __func__);
 		input_info(true, &info->client->dev, "%s: 0x%02X %02X,%02X,%02X\n",
 				__func__, MIP_R1_SEC_LANDSCAPE_MODE_CLR, data[2], data[3], data[4]);
 	}
