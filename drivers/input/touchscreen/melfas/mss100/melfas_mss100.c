@@ -6,6 +6,7 @@
  */
 
 #include "melfas_mss100.h"
+#include <linux/pm_wakeup.h>
 
 #if MMS_USE_NAP_MODE
 struct wake_lock mms_wake_lock;
@@ -47,20 +48,47 @@ static void mms_boot_wake_reinit(struct mms_ts_info *info)
 }
 
 /*
- * Screen-on path: the IPS panel has just restored power to the controller.
- * Give it time to boot, re-arm its registers, then queue a single delayed
- * recovery reinit in case the panel rail came up slower than 250 ms.
+ * Screen-on path: the IPS panel has just restored power to the controller,
+ * but deep suspend may also have wiped the bridge chip's volatile firmware
+ * and calibration. Wait for the rail to settle, refresh the firmware from
+ * the built-in image, then re-arm the registers. Never touch the power rail.
  */
 static void mms_boot_wake_resume(struct mms_ts_info *info)
 {
-	mutex_lock(&info->lock);
+	/*
+	 * mms_fw_update_from_kernel() takes info->lock and does its own IRQ
+	 * save/restore, so only modechange is held across the whole sequence.
+	 */
+	mutex_lock(&info->modechange);
 
-	msleep(250);
-	mms_boot_wake_reinit(info);
+	msleep(300);
 
+	disable_irq_nosync(info->client->irq);
+
+#if MMS_USE_AUTO_FW_UPDATE
+	if (mms_fw_update_from_kernel(info, true, false))
+		input_err(true, &info->client->dev,
+			"%s: firmware refresh failed (non-fatal)\n", __func__);
+#endif
+
+	info->ic_status = PWR_ON;
+	if (mms_reinit(info))
+		input_err(true, &info->client->dev,
+			"%s: wake reinit failed (non-fatal)\n", __func__);
+
+	info->enabled = true;
+	info->reset_retry_count = 0;
+
+	enable_irq(info->client->irq);
+	mms_clear_input(info);
+
+	mutex_unlock(&info->modechange);
+
+	/*
+	 * Single delayed recovery check in case the panel rail came up later
+	 * than the firmware refresh above.
+	 */
 	schedule_delayed_work(&info->reset_work, msecs_to_jiffies(400));
-
-	mutex_unlock(&info->lock);
 }
 
 #ifdef CONFIG_TRUSTONIC_TRUSTED_UI
@@ -576,20 +604,22 @@ static int mms_input_open(struct input_dev *dev)
 		return 0;
 	}
 
-	mutex_lock(&info->modechange);
-
-	input_info(true, &info->client->dev, "%s %s\n",
-			__func__, info->lowpower_mode ? "exit LPM mode" : "");
-
+	/*
+	 * mms_boot_wake_resume() serializes on modechange itself.
+	 */
 	if (info->is_boot_initialized) {
 		mms_boot_wake_resume(info);
-		mutex_unlock(&info->modechange);
 
 		input_info(true, &info->client->dev,
 			"%s: boot-initialized, reinit after panel power-on\n",
 			__func__);
 		return 0;
 	}
+
+	mutex_lock(&info->modechange);
+
+	input_info(true, &info->client->dev, "%s %s\n",
+			__func__, info->lowpower_mode ? "exit LPM mode" : "");
 
 #ifdef CONFIG_TRUSTONIC_TRUSTED_UI
 	if (TRUSTEDUI_MODE_TUI_SESSION & trustedui_get_current_mode()) {
@@ -1865,6 +1895,14 @@ static int mms_probe(struct i2c_client *client, const struct i2c_device_id *id)
 	p_ghost_check = &info->ghost_check;
 #endif
 
+	/*
+	 * Keep the SoC out of deep hardware suspend even while the screen is
+	 * off. Deep suspend cuts the auxiliary I2C/panel rail and wipes the
+	 * aftermarket bridge chip's volatile firmware/calibration.
+	 */
+	wakeup_source_init(&info->ts_wake_lock, "mss_ts_keepalive");
+	__pm_stay_awake(&info->ts_wake_lock);
+
 	device_init_wakeup(&client->dev, true);
 	info->init = false;
 	info->ic_status = PWR_ON;
@@ -1960,6 +1998,9 @@ static int mms_remove(struct i2c_client *client)
 	cancel_delayed_work_sync(&info->work_read_info);
 	cancel_delayed_work_sync(&info->work_print_info);
 	cancel_delayed_work_sync(&info->reset_work);
+
+	__pm_relax(&info->ts_wake_lock);
+	wakeup_source_trash(&info->ts_wake_lock);
 
 	if (info->dtdata->support_ear_detect) {
 		input_mt_destroy_slots(info->input_dev_proximity);

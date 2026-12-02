@@ -33,6 +33,7 @@
 #include <linux/platform_device.h>
 #include <linux/gpio_event.h>
 #include <linux/wakelock.h>
+#include <linux/pm_wakeup.h>
 #include <linux/vmalloc.h>
 #include <linux/uaccess.h>
 #include <linux/regulator/consumer.h>
@@ -355,6 +356,12 @@ struct mms_ts_info {
 	 * screen lock/unlock or suspend/resume paths.
 	 */
 	bool is_boot_initialized;
+	/*
+	 * Keeps the SoC out of deep hardware suspend while the screen is off.
+	 * Deep suspend cuts the auxiliary I2C/panel rail and wipes the
+	 * aftermarket bridge chip's volatile firmware/calibration.
+	 */
+	struct wakeup_source ts_wake_lock;
 	char *fw_name;
 
 	int test_min;
