@@ -26,6 +26,43 @@ static void mms_force_power_cycle(struct mms_ts_info *info)
 	msleep(150);
 }
 
+/*
+ * On this aftermarket IPS panel the display driver owns the touch controller's
+ * power rail: it is cut together with the panel when the screen turns off and
+ * restored when the screen comes back on. The chip therefore loses its
+ * register state, but we must never touch the rail from the touch driver.
+ * Re-run only the register initialization after the panel has powered it.
+ */
+static void mms_boot_wake_reinit(struct mms_ts_info *info)
+{
+	info->ic_status = PWR_ON;
+
+	if (mms_reinit(info))
+		input_err(true, &info->client->dev,
+			"%s: wake reinit failed (non-fatal)\n", __func__);
+
+	info->enabled = true;
+	mms_clear_input(info);
+	info->reset_retry_count = 0;
+}
+
+/*
+ * Screen-on path: the IPS panel has just restored power to the controller.
+ * Give it time to boot, re-arm its registers, then queue a single delayed
+ * recovery reinit in case the panel rail came up slower than 250 ms.
+ */
+static void mms_boot_wake_resume(struct mms_ts_info *info)
+{
+	mutex_lock(&info->lock);
+
+	msleep(250);
+	mms_boot_wake_reinit(info);
+
+	schedule_delayed_work(&info->reset_work, msecs_to_jiffies(400));
+
+	mutex_unlock(&info->lock);
+}
+
 #ifdef CONFIG_TRUSTONIC_TRUSTED_UI
 #include <linux/t-base-tui.h>
 #endif
@@ -66,19 +103,27 @@ void mms_reset_work(struct work_struct *work)
 
 	input_info(true, &info->client->dev, "%s [START]\n", __func__);
 
-	/*
-	 * The aftermarket controller must never be reset after boot. Its power
-	 * rail is shared with the IPS panel, so a reset triggered by a stray
-	 * I2C error hangs the panel. Keep the controller running untouched.
-	 */
-	if (info->is_boot_initialized) {
-		input_info(true, &info->client->dev,
-			"%s: boot-initialized, skipping reset\n", __func__);
+	if (info->reset_is_on_going) {
+		input_err(true, &info->client->dev, "%s: reset is ongoing\n", __func__);
 		return;
 	}
 
-	if (info->reset_is_on_going) {
-		input_err(true, &info->client->dev, "%s: reset is ongoing\n", __func__);
+	/*
+	 * After boot the IPS panel owns the controller's power rail. Recovery
+	 * must never power-cycle it; re-run only the register initialization.
+	 */
+	if (info->is_boot_initialized) {
+		mutex_lock(&info->modechange);
+		info->reset_is_on_going = true;
+		mutex_lock(&info->lock);
+
+		mms_boot_wake_reinit(info);
+
+		mutex_unlock(&info->lock);
+		info->reset_is_on_going = false;
+		mutex_unlock(&info->modechange);
+
+		input_info(true, &info->client->dev, "%s [DONE]\n", __func__);
 		return;
 	}
 
@@ -429,23 +474,16 @@ int mms_enable(struct mms_ts_info *info)
 	}
 
 	/*
-	 * Once the controller has been initialized at boot it is never
-	 * powered off or reinitialized again. Just re-arm the input device
-	 * so wake-up is instantaneous and the shared IPS power rail is left
-	 * alone.
+	 * After boot the IPS panel powers the controller on together with the
+	 * display. Never touch the power rail here; wait for the chip to boot
+	 * and re-arm its registers instead.
 	 */
 	if (info->is_boot_initialized) {
-		mutex_lock(&info->lock);
-
-		info->enabled = true;
-		info->ic_status = PWR_ON;
-		mms_clear_input(info);
-		info->reset_retry_count = 0;
-
-		mutex_unlock(&info->lock);
+		mms_boot_wake_resume(info);
 
 		input_info(true, &info->client->dev,
-			"%s: boot-initialized, instant enable\n", __func__);
+			"%s: boot-initialized, reinit after panel power-on\n",
+			__func__);
 		return 0;
 	}
 
@@ -544,14 +582,12 @@ static int mms_input_open(struct input_dev *dev)
 			__func__, info->lowpower_mode ? "exit LPM mode" : "");
 
 	if (info->is_boot_initialized) {
-		info->enabled = true;
-		info->ic_status = PWR_ON;
-		mms_clear_input(info);
-		info->reset_retry_count = 0;
+		mms_boot_wake_resume(info);
 		mutex_unlock(&info->modechange);
 
 		input_info(true, &info->client->dev,
-			"%s: boot-initialized, instant wake\n", __func__);
+			"%s: boot-initialized, reinit after panel power-on\n",
+			__func__);
 		return 0;
 	}
 
@@ -1991,18 +2027,17 @@ static int mms_resume(struct device *dev)
 	struct mms_ts_info *info = dev_get_drvdata(dev);
 
 	/*
-	 * The controller stayed powered and initialized through suspend.
-	 * Restore the input state only; never power-cycle or reinit it.
+	 * The IPS panel powered the controller back on with the display, but
+	 * the chip lost its state. Wait for it to boot and re-arm its
+	 * registers; never power-cycle it from here.
 	 */
 	if (info->is_boot_initialized) {
-		info->enabled = true;
-		info->ic_status = PWR_ON;
-		mms_clear_input(info);
-		info->reset_retry_count = 0;
+		mms_boot_wake_resume(info);
 		complete_all(&info->resume_done);
 
 		input_info(true, &info->client->dev,
-			"%s: boot-initialized, instant resume\n", __func__);
+			"%s: boot-initialized, reinit after panel power-on\n",
+			__func__);
 		return 0;
 	}
 
