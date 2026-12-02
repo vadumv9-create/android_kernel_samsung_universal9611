@@ -42,7 +42,7 @@ jobs:
           mkdir -p AnyKernel3
           cd AnyKernel3
           curl -fSsL -o Samsung-A51-nethunter.zip "$BASE/akabul0us/android_kernel_samsung_universal9611/releases/download/Nethunter-Samsung-A51-1.0.0/Samsung-A51-nethunter-20250730-1119.zip"
-          unzip Samsung-A51-nethunter.zip
+          unzip -o Samsung-A51-nethunter.zip
           cp $GITHUB_WORKSPACE/out/arch/arm64/boot/Image .
           zip -f0 Samsung-A51-nethunter.zip Image
           mv Samsung-A51-nethunter.zip $GITHUB_WORKSPACE/out/Samsung-A51-TouchFix-$(date '+%Y%m%d-%H%M').zip
