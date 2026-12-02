@@ -102,7 +102,8 @@ static struct delayed_work *p_ghost_check;
 #define TO_LOWPOWER_MODE		1
 
 #define TOUCH_RESET_DWORK_TIME		10
-#define MMS_RESET_MAX_RETRY		3
+#define TOUCH_RESET_RETRY_DELAY_MS	300
+#define MMS_RESET_MAX_RETRY		6
 
 //Features
 #define MMS_USE_NAP_MODE		0

@@ -21,7 +21,7 @@ static void mms_force_power_cycle(struct mms_ts_info *info)
 	input_info(true, &info->client->dev, "%s: force power-cycle\n", __func__);
 
 	mms_power_control(info, 0);
-	msleep(50);
+	msleep(500);
 	mms_power_control(info, 1);
 	msleep(150);
 }
@@ -74,6 +74,9 @@ void mms_reset_work(struct work_struct *work)
 	mutex_lock(&info->modechange);
 	info->reset_is_on_going = true;
 
+	/* Give an aftermarket controller time to discharge before re-init. */
+	msleep(500);
+
 	mms_disable(info);
 	ret = mms_enable(info);
 	if (ret) {
@@ -82,16 +85,17 @@ void mms_reset_work(struct work_struct *work)
 
 		if (++info->reset_retry_count >= MMS_RESET_MAX_RETRY) {
 			input_err(true, &info->client->dev,
-				"%s: failed to reset, retry limit reached (%u), stop retrying\n",
+				"%s: failed to reset, retry limit reached (%d), stop retrying\n",
 				__func__, info->reset_retry_count);
 			info->reset_retry_count = 0;
 			return;
 		}
 
 		input_err(true, &info->client->dev,
-			"%s: failed to reset, retry %u/%u\n",
+			"%s: failed to reset, retry %d/%d\n",
 			__func__, info->reset_retry_count, MMS_RESET_MAX_RETRY);
-		schedule_delayed_work(&info->reset_work, msecs_to_jiffies(TOUCH_RESET_DWORK_TIME));
+		schedule_delayed_work(&info->reset_work,
+				      msecs_to_jiffies(TOUCH_RESET_RETRY_DELAY_MS));
 		return;
 	}
 	info->reset_retry_count = 0;
@@ -182,7 +186,8 @@ int mms_i2c_read(struct mms_ts_info *info, char *write_buf, unsigned int write_l
 
 ERROR_REBOOT:
 	if (!info->init && !info->reset_is_on_going)
-		schedule_delayed_work(&info->reset_work, msecs_to_jiffies(TOUCH_RESET_DWORK_TIME));
+		schedule_delayed_work(&info->reset_work,
+				      msecs_to_jiffies(TOUCH_RESET_RETRY_DELAY_MS));
 ERROR:
 	return 1;
 
@@ -243,7 +248,8 @@ int mms_i2c_read_next(struct mms_ts_info *info, char *read_buf, int start_idx,
 
 ERROR_REBOOT:
 	if (!info->init && !info->reset_is_on_going)
-		schedule_delayed_work(&info->reset_work, msecs_to_jiffies(TOUCH_RESET_DWORK_TIME));
+		schedule_delayed_work(&info->reset_work,
+				      msecs_to_jiffies(TOUCH_RESET_RETRY_DELAY_MS));
 ERROR:
 	return 1;
 
@@ -303,7 +309,8 @@ int mms_i2c_write(struct mms_ts_info *info, char *write_buf, unsigned int write_
 
 ERROR_REBOOT:
 	if (!info->init && !info->reset_is_on_going)	
-		schedule_delayed_work(&info->reset_work, msecs_to_jiffies(TOUCH_RESET_DWORK_TIME));
+		schedule_delayed_work(&info->reset_work,
+				      msecs_to_jiffies(TOUCH_RESET_RETRY_DELAY_MS));
 ERROR:
 	return 1;
 
@@ -505,6 +512,8 @@ static int mms_input_open(struct input_dev *dev)
  		input_report_abs(info->input_dev_proximity, ABS_MT_CUSTOM, 0);
  		input_sync(info->input_dev_proximity);
  	}
+
+	info->reset_retry_count = 0;
 
 	if (info->ic_status == LP_MODE) {
 		input_info(true, &info->client->dev,
@@ -1047,7 +1056,8 @@ ERROR:
 	input_err(true, &client->dev, "%s [ERROR]\n", __func__);
 	if (RESET_ON_EVENT_ERROR) {
 		input_info(true, &client->dev, "%s - Reset on error\n", __func__);
-		schedule_delayed_work(&info->reset_work, msecs_to_jiffies(TOUCH_RESET_DWORK_TIME));
+		schedule_delayed_work(&info->reset_work,
+				      msecs_to_jiffies(TOUCH_RESET_RETRY_DELAY_MS));
 	}
 	return IRQ_HANDLED;
 }
@@ -1909,7 +1919,7 @@ static int mms_resume(struct device *dev)
 	/*
 	 * Force a clean power-cycle + reinit on resume. mms_disable() powers
 	 * the controller off and mms_enable() performs
-	 * power-off -> msleep(50) -> power-on -> msleep(150) before I2C.
+	 * power-off -> msleep(400) -> power-on -> msleep(150) before I2C.
 	 */
 	if (!info->init && info->enabled && !info->reset_is_on_going) {
 		mutex_lock(&info->modechange);
