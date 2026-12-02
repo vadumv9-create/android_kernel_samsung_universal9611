@@ -66,6 +66,17 @@ void mms_reset_work(struct work_struct *work)
 
 	input_info(true, &info->client->dev, "%s [START]\n", __func__);
 
+	/*
+	 * The aftermarket controller must never be reset after boot. Its power
+	 * rail is shared with the IPS panel, so a reset triggered by a stray
+	 * I2C error hangs the panel. Keep the controller running untouched.
+	 */
+	if (info->is_boot_initialized) {
+		input_info(true, &info->client->dev,
+			"%s: boot-initialized, skipping reset\n", __func__);
+		return;
+	}
+
 	if (info->reset_is_on_going) {
 		input_err(true, &info->client->dev, "%s: reset is ongoing\n", __func__);
 		return;
@@ -417,6 +428,27 @@ int mms_enable(struct mms_ts_info *info)
 		return 0;
 	}
 
+	/*
+	 * Once the controller has been initialized at boot it is never
+	 * powered off or reinitialized again. Just re-arm the input device
+	 * so wake-up is instantaneous and the shared IPS power rail is left
+	 * alone.
+	 */
+	if (info->is_boot_initialized) {
+		mutex_lock(&info->lock);
+
+		info->enabled = true;
+		info->ic_status = PWR_ON;
+		mms_clear_input(info);
+		info->reset_retry_count = 0;
+
+		mutex_unlock(&info->lock);
+
+		input_info(true, &info->client->dev,
+			"%s: boot-initialized, instant enable\n", __func__);
+		return 0;
+	}
+
 	mutex_lock(&info->lock);
 
 	if (!info->init)
@@ -434,6 +466,9 @@ int mms_enable(struct mms_ts_info *info)
 
 	info->reset_retry_count = 0;
 
+	if (!ret)
+		info->is_boot_initialized = true;
+
 	mutex_unlock(&info->lock);
 
 	input_info(true, &info->client->dev, "%s [DONE]\n", __func__);
@@ -450,6 +485,22 @@ int mms_disable(struct mms_ts_info *info)
 	if (!info->enabled) {
 		input_err(true, &info->client->dev,
 			"%s : already disabled\n", __func__);
+		return 0;
+	}
+
+	/*
+	 * Never power down or touch the IRQ of a boot-initialized controller.
+	 * Its power rail is shared with the IPS panel and switching it off
+	 * crashes the panel. Only update the bookkeeping state.
+	 */
+	if (info->is_boot_initialized) {
+		mutex_lock(&info->lock);
+		info->enabled = false;
+		mutex_unlock(&info->lock);
+
+		input_info(true, &info->client->dev,
+			"%s: boot-initialized, keeping controller powered\n",
+			__func__);
 		return 0;
 	}
 
@@ -491,6 +542,18 @@ static int mms_input_open(struct input_dev *dev)
 
 	input_info(true, &info->client->dev, "%s %s\n",
 			__func__, info->lowpower_mode ? "exit LPM mode" : "");
+
+	if (info->is_boot_initialized) {
+		info->enabled = true;
+		info->ic_status = PWR_ON;
+		mms_clear_input(info);
+		info->reset_retry_count = 0;
+		mutex_unlock(&info->modechange);
+
+		input_info(true, &info->client->dev,
+			"%s: boot-initialized, instant wake\n", __func__);
+		return 0;
+	}
 
 #ifdef CONFIG_TRUSTONIC_TRUSTED_UI
 	if (TRUSTEDUI_MODE_TUI_SESSION & trustedui_get_current_mode()) {
@@ -1892,6 +1955,20 @@ static int mms_suspend(struct device *dev)
 {
 	struct mms_ts_info *info = dev_get_drvdata(dev);
 
+	/*
+	 * The controller shares its power rail with the IPS panel. Do not
+	 * power it off, send it to sleep, or touch its IRQ. Just mark it
+	 * disabled and leave it alive for the whole suspend cycle.
+	 */
+	if (info->is_boot_initialized) {
+		info->enabled = false;
+
+		input_info(true, &info->client->dev,
+			"%s: boot-initialized, keeping controller powered\n",
+			__func__);
+		return 0;
+	}
+
 	reinit_completion(&info->resume_done);
 
 	/*
@@ -1913,13 +1990,29 @@ static int mms_resume(struct device *dev)
 {
 	struct mms_ts_info *info = dev_get_drvdata(dev);
 
+	/*
+	 * The controller stayed powered and initialized through suspend.
+	 * Restore the input state only; never power-cycle or reinit it.
+	 */
+	if (info->is_boot_initialized) {
+		info->enabled = true;
+		info->ic_status = PWR_ON;
+		mms_clear_input(info);
+		info->reset_retry_count = 0;
+		complete_all(&info->resume_done);
+
+		input_info(true, &info->client->dev,
+			"%s: boot-initialized, instant resume\n", __func__);
+		return 0;
+	}
+
 	info->reset_retry_count = 0;
 	complete_all(&info->resume_done);
 
 	/*
 	 * Force a clean power-cycle + reinit on resume. mms_disable() powers
 	 * the controller off and mms_enable() performs
-	 * power-off -> msleep(400) -> power-on -> msleep(150) before I2C.
+	 * power-off -> msleep(500) -> power-on -> msleep(150) before I2C.
 	 */
 	if (!info->init && info->enabled && !info->reset_is_on_going) {
 		mutex_lock(&info->modechange);

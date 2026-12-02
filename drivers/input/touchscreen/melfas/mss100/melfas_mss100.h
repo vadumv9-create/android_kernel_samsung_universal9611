@@ -349,6 +349,12 @@ struct mms_ts_info {
 	int irq;
 	bool	 enabled;
 	bool init;
+	/*
+	 * Set once the controller has been initialized successfully at boot.
+	 * After that it must stay powered and is never reset from the
+	 * screen lock/unlock or suspend/resume paths.
+	 */
+	bool is_boot_initialized;
 	char *fw_name;
 
 	int test_min;
