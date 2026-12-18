@@ -27,6 +27,7 @@ jobs:
         run: |
           make -j$(nproc) O=out ARCH=arm64 CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- exynos9611-a51_defconfig
           make -j$(nproc) O=out ARCH=arm64 CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+          make -j$(nproc) O=out ARCH=arm64 CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- dtbo.img || true
 
       - name: Pack AnyKernel3
         run: |
@@ -35,8 +36,16 @@ jobs:
           REPO="AnyKernel3.git"
           git clone --depth=1 "$GH/$USER/$REPO"
           cp out/arch/arm64/boot/Image AnyKernel3/
-          cp out/arch/arm64/boot/dtbo.img AnyKernel3/
           find out/arch/arm64/boot/dts/ -name "*.dtb" -exec cat {} + > AnyKernel3/dtb
+          if [ -f out/arch/arm64/boot/dtbo.img ]; then
+            cp out/arch/arm64/boot/dtbo.img AnyKernel3/
+          else
+            MKDTBO=$(find . -name "mkdtboimg.py" | head -n 1)
+            DTBOS=$(find out/arch/arm64/boot/dts/ -name "*.dtbo")
+            if [ -n "$MKDTBO" ] && [ -n "$DTBOS" ]; then
+              python3 "$MKDTBO" create AnyKernel3/dtbo.img $DTBOS || true
+            fi
+          fi
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=\/dev\/block\/by-name\/boot;/g' AnyKernel3/anykernel.sh
           cd AnyKernel3 && zip -r9 ../A51-Clean-OC-Kernel.zip * -x .git README.md *placeholder
