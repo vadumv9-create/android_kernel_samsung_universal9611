@@ -19,6 +19,7 @@
  */
 
 #include <linux/slab.h>
+#include <linux/of.h>
 
 #include <gpex_clock.h>
 #include <gpex_qos.h>
@@ -87,6 +88,20 @@ static int gpex_clock_update_config_data_from_dt(void)
 	clk_info.gpu_min_clock = gpexbe_devicetree_get_int(gpu_min_clock);
 	clk_info.boot_clock = gpexbe_clock_get_boot_freq();
 	clk_info.gpu_max_clock_limit = gpexbe_clock_get_max_freq();
+
+	/*
+	 * The bootloader/ECT cap can be lower than the DVFS table compiled into
+	 * the DTB.  Honour the higher DT limit so the 1053 MHz step is reachable;
+	 * CAL still owns the actual clock/voltage pair via cal_dfs_set_rate().
+	 */
+	• if (clk_info.kbdev && clk_info.kbdev->dev->of_node) {
+		u32 dt_max_clock_limit;
+
+		if (!of_property_read_u32(clk_info.kbdev->dev->of_node,
+					 "gpu_max_clock_limit", &dt_max_clock_limit) &&
+		    dt_max_clock_limit > (u32)clk_info.gpu_max_clock_limit)
+			clk_info.gpu_max_clock_limit = dt_max_clock_limit;
+	}
 
 	/* TODO: rename the table_size variable to something more sensible like  row_cnt */
 	clk_info.table_size = gpexbe_devicetree_get_int(gpu_dvfs_table_size.row);
