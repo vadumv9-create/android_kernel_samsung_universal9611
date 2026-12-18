@@ -94,7 +94,7 @@ static int gpex_clock_update_config_data_from_dt(void)
 	 * the DTB.  Honour the higher DT limit so the 1053 MHz step is reachable;
 	 * CAL still owns the actual clock/voltage pair via cal_dfs_set_rate().
 	 */
-	• if (clk_info.kbdev && clk_info.kbdev->dev->of_node) {
+		if (clk_info.kbdev && clk_info.kbdev->dev->of_node) {
 		u32 dt_max_clock_limit;
 
 		if (!of_property_read_u32(clk_info.kbdev->dev->of_node,
