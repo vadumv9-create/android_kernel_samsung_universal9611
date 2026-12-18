@@ -41,6 +41,7 @@
 #include <linux/gpu_cooling.h>
 #include <linux/isp_cooling.h>
 #include <linux/slab.h>
+#include <linux/string.h>
 #include <linux/debugfs.h>
 #include <linux/debug-snapshot.h>
 #include <linux/cpuhotplug.h>
@@ -1642,6 +1643,47 @@ static int exynos_tmu_ect_get_param(struct ect_pidtm_block *pidtm_block, char *n
 	return param_value;
 }
 
+#if defined(CONFIG_SOC_EXYNOS9610)
+/*
+ * Gaming thermal profile for the A51: ECT is still the source of the
+ * governor gains and hotplug parameters, but its temperature trips are far
+ * too conservative for sustained gameplay.  Keep the ECT trip count and
+ * ordering untouched and only relocate the temperatures:
+ *   65 C -> first throttling step, 75 C -> second step, 95 C -> critical.
+ */
+static void exynos_tmu_set_a51_trips(struct thermal_zone_device *tz,
+				     struct __thermal_zone *__tz)
+{
+	static const int a51_trip_temp[] = {
+		20000, 65000, 75000, 80000, 85000, 88000, 91000, 95000
+	};
+	int i, temp, ntrips;
+
+	if (!tz || !__tz || !__tz->trips)
+		return;
+
+	if (strncasecmp(tz->type, "BIG", THERMAL_NAME_LENGTH) &&
+	    strncasecmp(tz->type, "LITTLE", THERMAL_NAME_LENGTH) &&
+	    strncasecmp(tz->type, "G3D", THERMAL_NAME_LENGTH))
+		return;
+
+	ntrips = __tz->ntrips;
+	for (i = 0; i < ntrips; i++) {
+		if (i == ntrips - 1)
+			temp = 95000;
+		else if (i < (int)ARRAY_SIZE(a51_trip_temp))
+			temp = a51_trip_temp[i];
+		else {
+			temp = 92000 + (i - (int)ARRAY_SIZE(a51_trip_temp)) * 100;
+			if (temp > 94000)
+				temp = 94000;
+		}
+
+		__tz->trips[i].temperature = temp;
+	}
+}
+#endif
+
 static int exynos_tmu_parse_ect(struct exynos_tmu_data *data)
 {
 	struct thermal_zone_device *tz = data->tzd;
@@ -1821,6 +1863,10 @@ static int exynos_tmu_parse_ect(struct exynos_tmu_data *data)
 		} else
 			data->hotplug_enable = false;
 	}
+
+#if defined(CONFIG_SOC_EXYNOS9610)
+	exynos_tmu_set_a51_trips(tz, __tz);
+#endif
 	return 0;
 };
 #endif
