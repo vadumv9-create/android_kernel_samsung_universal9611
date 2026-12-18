@@ -20,13 +20,8 @@ jobs:
         run: |
           echo '#define uclamp_eff_value(p, clamp_id) (clamp_id == UCLAMP_MIN ? 0UL : 1024UL)' >> kernel/sched/sched.h
           echo 'KBUILD_CFLAGS += -Wno-error=unused-variable -Wno-error=implicit-function-declaration -Wno-error' >> Makefile
-          cat << 'EOF' >> kernel/sched/ems/core.c
-          int prefer_perf_cpu(struct task_struct *p) { return -1; }
-          int prefer_idle_cpu(struct task_struct *p) { return -1; }
-          EOF
-          cat << 'EOF' >> kernel/cgroup/cgroup.c
-          struct cgroup_subsys schedtune_cgrp_subsys __attribute__((weak));
-          EOF
+          printf '\nint prefer_perf_cpu(struct task_struct *p) { return -1; }\nint prefer_idle_cpu(struct task_struct *p) { return -1; }\n' >> kernel/sched/ems/core.c
+          printf '\n#include <linux/cgroup.h>\nstruct cgroup_subsys schedtune_cgrp_subsys;\n' >> kernel/cgroup/cgroup.c
 
       - name: Build Kernel
         run: |
@@ -40,9 +35,9 @@ jobs:
           REPO="AnyKernel3.git"
           git clone --depth=1 "$GH/$USER/$REPO"
           cp out/arch/arm64/boot/Image AnyKernel3/
+          find out/arch/arm64/boot/dts/ -name "*.dtb" -exec cat {} + > AnyKernel3/dtb
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=\/dev\/block\/by-name\/boot;/g' AnyKernel3/anykernel.sh
-          sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' AnyKernel3/anykernel.sh
           cd AnyKernel3 && zip -r9 ../A51-Clean-OC-Kernel.zip * -x .git README.md *placeholder
 
       - name: Upload Artifact
