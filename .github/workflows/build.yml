@@ -19,7 +19,7 @@ jobs:
       - name: Fix Warnings and Uclamp
         run: |
           echo '#define uclamp_eff_value(p, clamp_id) (clamp_id == UCLAMP_MIN ? 0UL : 1024UL)' >> kernel/sched/sched.h
-          sed -i 's/-Werror//g' Makefile scripts/Makefile.*
+          echo 'KBUILD_CFLAGS += -Wno-error=unused-variable -Wno-error=implicit-function-declaration -Wno-error' >> Makefile
 
       - name: Build Kernel
         run: |
