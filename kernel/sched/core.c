@@ -1550,7 +1550,7 @@ bool uclamp_latency_sensitive(struct task_struct *p)
 static inline void uclamp_post_fork(struct task_struct *p) { }
 static inline void init_uclamp(void) { }
 #endif /* CONFIG_UCLAMP_TASK */
-
+#define uclamp_eff_value(p, clamp_id) (clamp_id == UCLAMP_MIN ? 0UL : 1024UL)
 static inline void enqueue_task(struct rq *rq, struct task_struct *p, int flags)
 {
 	if (!(flags & ENQUEUE_NOCLOCK))
