@@ -371,17 +371,7 @@
 				prefer-perf0 {
 					boost = <1>;
 					light-task-threshold = <0>;
-					prefer-cpus = "0-3", "4-7";
-				};
-				prefer-perf1 {
-					boost = <2>;
-					light-task-threshold = <0>;
 					prefer-cpus = "4-7", "0-3";
-				};
-				prefer-perf2 {
-					boost = <3>;
-					light-task-threshold = <0>;
-					prefer-cpus = "4-7";
 				};
 			};
 		};
@@ -2386,37 +2376,37 @@
 					type = "active";
 				};
 				big_switch_on: big-switch-on {
-					temperature = <63000>; /* millicelsius */
+					temperature = <65000>; /* millicelsius */
 					hysteresis = <2000>; /* millicelsius */
 					type = "active";
 				};
 				big_control_temp: big-control-temp {
-					temperature = <83000>; /* millicelsius */
+					temperature = <75000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "passive";
 				};
 				big_alert0: big-alert0 {
-					temperature = <95000>; /* millicelsius */
+					temperature = <80000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				big_alert1: big-alert1 {
-					temperature = <100000>; /* millicelsius */
+					temperature = <85000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				big_alert2: big-alert2 {
-					temperature = <105000>; /* millicelsius */
+					temperature = <88000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				big_alert3: big-alert3 {
-					temperature = <110000>; /* millicelsius */
+					temperature = <91000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				big_hot: big-hot {
-					temperature = <115000>; /* millicelsius */
+					temperature = <95000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "hot";
 				};
@@ -2443,37 +2433,37 @@
 					type = "active";
 				};
 				little_alert1: little-alert1 {
-					temperature = <76000>; /* millicelsius */
+					temperature = <65000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				little_alert2: little-alert2 {
-					temperature = <81000>; /* millicelsius */
+					temperature = <75000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				little_alert3: little-alert3 {
-					temperature = <91000>; /* millicelsius */
+					temperature = <80000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				little_alert4: little-alert4 {
-					temperature = <96000>; /* millicelsius */
+					temperature = <85000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				little_alert5: little-alert5 {
-					temperature = <101000>; /* millicelsius */
+					temperature = <88000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				little_alert6: little-alert6 {
-					temperature = <106000>; /* millicelsius */
+					temperature = <91000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				little_hot: little-hot {
-					temperature = <115000>; /* millicelsius */
+					temperature = <95000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "hot";
 				};
@@ -2543,37 +2533,37 @@
 					type = "active";
 				};
 				gpu_switch_on: gpu-switch-on {
-					temperature = <80000>; /* millicelsius */
+					temperature = <65000>; /* millicelsius */
 					hysteresis = <2000>; /* millicelsius */
 					type = "active";
 				};
 				gpu_control_temp: gpu-control-temp {
-					temperature = <88000>; /* millicelsius */
+					temperature = <75000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "passive";
 				};
 				gpu_alert0: gpu-alert0 {
-					temperature = <95000>; /* millicelsius */
+					temperature = <80000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				gpu_alert1: gpu-alert1 {
-					temperature = <100000>; /* millicelsius */
+					temperature = <85000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				gpu_alert2: gpu-alert2 {
-					temperature = <105000>; /* millicelsius */
+					temperature = <88000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				gpu_alert3: gpu-alert3 {
-					temperature = <110000>; /* millicelsius */
+					temperature = <91000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "active";
 				};
 				gpu_hot: gpu-hot {
-					temperature = <115000>; /* millicelsius */
+					temperature = <95000>; /* millicelsius */
 					hysteresis = <5000>; /* millicelsius */
 					type = "hot";
 				};
@@ -3434,7 +3424,8 @@
 			min-limit {
 				ctrl-type = <PM_QOS_MIN_LIMIT>;
 				/* big 	lit */
-				table = < 2314000  1742000
+				table = < 2496000  1846000
+					2314000  1742000
 					2210000 806000
 					2184000 806000
 					2080000 806000
@@ -3457,7 +3448,8 @@
 			max-limit {
 				ctrl-type = <PM_QOS_MAX_LIMIT>;
 				/* pmt 	ank */
-				table = < 2314000  1742000
+				table = < 2496000  1846000
+					2314000  1742000
 					2210000 1742000
 					2184000 1742000
 					2080000 1742000
@@ -3504,7 +3496,8 @@
 					const-type = <CONSTRAINT_MIN>;
 					dm-type = <DM_MIF>;
 						/*  cpu     mif  */
-					table = < 1742000  1014000
+					table = < 1846000  1014000
+						  1742000  1014000
 						  1638000  1014000
 						  1534000  1014000
 						  1456000  1014000
@@ -3543,7 +3536,8 @@
 					const-type = <CONSTRAINT_MIN>;
 					dm-type = <DM_MIF>;
 						/*  cpu     mif  */
-					table = < 2314000 2093000
+					table = < 2496000 2093000
+						  2314000 2093000
 						  2210000 2093000
 						  2184000 1794000
 						  2080000 1794000
