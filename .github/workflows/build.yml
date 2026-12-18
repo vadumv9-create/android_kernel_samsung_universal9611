@@ -35,6 +35,7 @@ jobs:
           REPO="AnyKernel3.git"
           git clone --depth=1 "$GH/$USER/$REPO"
           cp out/arch/arm64/boot/Image AnyKernel3/
+          cp out/arch/arm64/boot/dtbo.img AnyKernel3/
           find out/arch/arm64/boot/dts/ -name "*.dtb" -exec cat {} + > AnyKernel3/dtb
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=\/dev\/block\/by-name\/boot;/g' AnyKernel3/anykernel.sh
