@@ -16,11 +16,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache clang lld llvm curl flex git libssl-dev libelf-dev python3 zip wget binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
-      - name: Fix Warnings and Switch UCLAMP to SchedTune
+      - name: Fix Warnings, Uclamp and Linker Stubs
         run: |
           echo '#define uclamp_eff_value(p, clamp_id) (clamp_id == UCLAMP_MIN ? 0UL : 1024UL)' >> kernel/sched/sched.h
           echo 'KBUILD_CFLAGS += -Wno-error=unused-variable -Wno-error=implicit-function-declaration -Wno-error' >> Makefile
-          ./scripts/config --file arch/arm64/configs/exynos9611-a51_defconfig -d UCLAMP_TASK -d UCLAMP_TASK_GROUP -e SCHED_TUNE
+          cat << 'EOF' >> kernel/sched/ems/core.c
+          int prefer_perf_cpu(struct task_struct *p) { return -1; }
+          int prefer_idle_cpu(struct task_struct *p) { return -1; }
+          EOF
+          cat << 'EOF' >> kernel/cgroup/cgroup.c
+          struct cgroup_subsys schedtune_cgrp_subsys __attribute__((weak));
+          EOF
 
       - name: Build Kernel
         run: |
@@ -44,4 +50,3 @@ jobs:
         with:
           name: A51-Clean-OC-Kernel
           path: A51-Clean-OC-Kernel.zip
-
