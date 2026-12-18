@@ -16,9 +16,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache clang lld llvm curl flex git libssl-dev libelf-dev python3 zip wget binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
-      - name: Patch uclamp error
+      - name: Patch uclamp error globally
         run: |
-          sed -i '1i #define uclamp_eff_value(p, clamp_id) (clamp_id == UCLAMP_MIN ? 0UL : 1024UL)' kernel/sched/core.c
+          echo '#define uclamp_eff_value(p, clamp_id) (clamp_id == UCLAMP_MIN ? 0UL : 1024UL)' >> kernel/sched/sched.h
 
       - name: Build Kernel
         run: |
@@ -27,7 +27,8 @@ jobs:
 
       - name: Pack AnyKernel3
         run: |
-          git clone --depth=1 https://github.com
+          REPO_URL="https://github.com"
+          git clone --depth=1 "$REPO_URL"
           cp out/arch/arm64/boot/Image AnyKernel3/
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=\/dev\/block\/by-name\/boot;/g' AnyKernel3/anykernel.sh
